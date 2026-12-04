@@ -1,2 +1,3 @@
+1.18.22: always allow means always: with it on, nothing stops for a yes or no any more, and every question has an "always, this chat" button
 1.18.21: the cloud GPU runs a new, sharper model at near full quality, and setting up on a new Modal account copies that same model (about 30GB, only the first time)
 1.18.20: page checks can test in Mac Safari (devices safari), click inside a game by its own coordinates (click canvas 480,400) and run an audit that finds layout bugs: text spilling out of boxes, overlapping or off-screen text, a HUD that scrolls away, art at the wrong size, visible collision blocks; games must pass it before they're called done

@@ -15,6 +15,11 @@ d = os.path.join(sys.argv[2], "proj"); os.makedirs(d + "/src", exist_ok=True); o
 open(d + "/src/a.py", "w").write("def hi():\n    return 1\n\ndef bye():\n    return 1\n")
 open(d + "/node_modules/z/x.js", "w").write("junk")
 g["allow_all"] = True
+argv = sys.argv
+print("always allow never asks:", g["confirm"]("x", "rm x", always_ask=True))
+sys.argv = ["bxzex-ai", "--run-schedule", "s1"]; real = sys.stdin; sys.stdin = open(os.devnull)
+print("scheduled tasks still refuse risky:", not g["confirm"]("x", "rm x", always_ask=True) and g["confirm"]("x", "touch x"))
+sys.argv = argv; sys.stdin = real
 print(g["list_files"](d))
 print(g["search_files"]("return", d))
 print(g["edit_file"](d + "/src/a.py", "return 1", "return 2"))

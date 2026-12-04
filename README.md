@@ -148,7 +148,7 @@ Type and press Enter. For a quick one-off without opening the app: `bxzex-ai "yo
 | `/schedule` | Tasks it does on its own at set times, even with the app closed. Ask in your own words ("every weekday at 8am, read my Gmail and tell me what's important") and it sets it up; each run's report comes as a notification. Here you read the results, run one now, pause or remove it. |
 | `/check` | Open a site or your local app as an iPhone, Android phone, iPad and desktop (Safari's engine for Apple devices), find what breaks (sideways scrolling, buttons too small to tap, tiny text, broken images, console errors) and look at screenshots of each. `/check localhost:5173`, `/check bxzex.com android`. Screenshots are saved in Pictures/BXZEX/checks. The first time, it offers to download the browsers it needs (about 400 MB). |
 | `/phone` | Use it from your phone through Telegram: it walks you through making a bot (one minute), then you can write to it from anywhere and it works on your computer. Questions and OKs come as buttons, scheduled reports arrive there, and only your Telegram account can use it. `/phone test`, `/phone off`. |
-| `/imessage` | Mac only: text your own number from your iPhone and it answers in that chat from your Mac, with replies starting "BXZEX AI:". Reply yes or no to OK an action. It only reads your chat with yourself, and texting anyone else always asks first and is capped at 20 an hour. Needs Full Disk Access for Python, which it walks you through. `/imessage off`. |
+| `/imessage` | Mac only: text your own number from your iPhone and it answers in that chat from your Mac, with replies starting "BXZEX AI:". Reply yes or no to OK an action. It only reads your chat with yourself, and texting anyone else asks first (unless always allow is on) and is capped at 20 an hour. Needs Full Disk Access for Python, which it walks you through. `/imessage off`. |
 | `/remote` | Control it from a web page of your own. The page only passes messages along: what you write there is done on your computer, and its work, questions and answers show up there. It carries on the chat that is open in the terminal, in the same folder, and the terminal picks up what happened from the page. Every command works from the page except the few that need the keyboard. You need your own site that speaks its two small endpoints, so this one is for people who run their own. |
 | `/password` | A password your phone has to send before Telegram or iMessage will do anything. It stays unlocked until 12 hours after your last message, `/lock` from the phone locks it at once, and too many wrong tries locks it for an hour and tells your computer. Kept only as a hash. `/password off` removes it. |
 | `/cloud` | Run the model on a graphics card in your own Modal account. It walks you through it, see [Run it on a cloud card](#run-it-on-a-cloud-card). `/cloud off` runs it on your computer again. |
@@ -163,7 +163,7 @@ Type and press Enter. For a quick one-off without opening the app: `bxzex-ai "yo
 | `/undo` | Put back the last file it wrote or edited. |
 | `/compact` | Fold the chat so far into a short summary to make room. |
 | `/init` | It looks around the folder you're in and writes a `BXZEX.md` about the project, which it reads every time you work there. |
-| `/allow` | Turn "always allow" on or off. Risky commands like `rm` still ask. |
+| `/allow` | Turn "always allow" on or off. While it's on, nothing asks for a yes or no, including risky commands like `rm`, sending messages and running scripts in your Safari tabs. Scheduled tasks and `-p` scripts still refuse the risky ones. |
 | `/new` | Start a fresh conversation. `/reset` and `/clear` do the same. |
 | `/cd ~/project` | Work in another folder. |
 | `exit` | Quit. |
@@ -172,7 +172,7 @@ When it opens it asks where to start: continue from your last save, a new chat, 
 
 To show it an image, drag the file into the terminal window and add your question.
 
-On a Mac it can also work in Safari (list your tabs, open pages, read a page, run JavaScript in it, including pages you're signed in to) and in Messages (read recent messages, look people up in Contacts, and send an iMessage or text, which always asks you first). The first time, macOS asks you to allow it.
+On a Mac it can also work in Safari (list your tabs, open pages, read a page, run JavaScript in it, including pages you're signed in to) and in Messages (read recent messages, look people up in Contacts, and send an iMessage or text, which asks you first unless always allow is on). The first time, macOS asks you to allow it.
 
 On the cloud card it can hand research to helpers, and several run at the same time. Helpers only look (read, search, fetch pages, read-only commands) and report back.
 

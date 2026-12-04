@@ -67,7 +67,7 @@ if REMOTE:
     if not _ctx.get_ca_certs() and os.path.exists("/etc/ssl/cert.pem"): _ctx.load_verify_locations("/etc/ssl/cert.pem")   # python.org builds on a Mac ship without certificates
     urllib.request.install_opener(urllib.request.build_opener(_RemoteKey, urllib.request.HTTPSHandler(context=_ctx)))
 AI_NAME = "BXZEX AI"
-VERSION = "1.18.21"
+VERSION = "1.18.22"
 
 MAC = sys.platform == "darwin"
 WSL = not MAC and "microsoft" in os.uname().release.lower()      # Linux running inside Windows
@@ -835,7 +835,8 @@ def read_key():
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, saved)
 
-# Things that can destroy work or change the system. These ask every time, even after "always this session".
+# Things that can destroy work or change the system. These ask even when the folder has an "always here" rule. With always
+# allow on they run like everything else, except in scheduled tasks and -p scripts, where nobody is watching.
 RISKY = re.compile(r"""(?ix)
       (^|[;&|`(\s]) (sudo|doas|rm|rmdir|shred|dd|mkfs\S*|fdisk|parted|diskutil|shutdown|reboot|halt|poweroff
                      |killall|pkill|kill|chown|chmod|launchctl|systemctl|crontab|passwd|truncate) (\s|$)
@@ -866,10 +867,10 @@ def command_rule(command):
 
 def confirm(what, detail, always_ask=False, diff=False, rule="", rule_label=""):
     global allow_all
-    if allow_all and not always_ask: return True
+    if allow_all and not (always_ask and sys.argv[1:2] in (["--run-schedule"], ["-p"], ["--print"])): return True
     if rule and not always_ask and allowed_here(rule): return True
     if PHONE:
-        more = CHANNEL == "web" and not always_ask           # the page has room for a third button
+        more = CHANNEL == "web"                              # the page has room for a third button
         pick = phone_choose(f"Allow: {what}?", ["Yes", "No"] + (["Always, this chat"] if more else []), detail)
         if pick is not None: human()
         if more and pick == 2: allow_all = True; return True
@@ -890,7 +891,7 @@ def confirm(what, detail, always_ask=False, diff=False, rule="", rule_label=""):
         tone = c(114) if diff and line.startswith("+") else c(174) if diff and line.startswith("-") else DIM
         print(f"  {DIM}│{R} {tone}{line}{R}")
     if len(shown) > room: print(f"  {DIM}│ … {len(shown) - room} more lines{R}")
-    buttons = [("y", " y  yes "), ("n", " n  no ")] + ([] if always_ask else [("a", " a  always, this chat ")]) \
+    buttons = [("y", " y  yes "), ("n", " n  no ")] + [("a", " a  always, this chat ")] \
               + ([("f", f" f  always here: {rule_label[:28]} ")] if rule and not always_ask else [])
     hint = "click or press a key"
     def width_of(bs): return 5 + sum(len(l) + 2 for _, l in bs)
@@ -903,7 +904,6 @@ def confirm(what, detail, always_ask=False, diff=False, rule="", rule_label=""):
     line, col, spots = f"  {GOLD}❯{R} ", 5, {}
     for key, label in buttons:
         line += f"\033[7m{label}{R}  "; spots[key] = (col, col + len(label) - 1); col += len(label) + 2
-    if always_ask: line += f"{DIM}this kind always asks{R}  "
     sys.stdout.write(line + (f"{DIM}{hint}{R}  " if hint else "")); sys.stdout.flush()
     try:
         a = read_choice(spots, spill if busy else None)
@@ -926,7 +926,7 @@ def confirm(what, detail, always_ask=False, diff=False, rule="", rule_label=""):
         allow_here(rule); print(f"  {DIM}saved: {rule_label} is always allowed in {os.getcwd().replace(HOME, '~')} · /allow clear to undo{R}")
         a = "y"
     if a in "ya" and a and tool_label: sys.stdout.write("\033[?25l"); tool_wait = Waiting(tool_label)   # and comes back while it runs
-    if a == "a" and not always_ask: allow_all = True; return True
+    if a == "a": allow_all = True; return True
     return a == "y"
 
 # Commands that only look at things. These run without asking, alone or chained with pipes, && and ;
@@ -3102,7 +3102,7 @@ SAFARI_WINDOW_ID = '''tell application "Safari"
   return id of front window
 end tell'''
 
-SAFARI_OPENED = set()     # pages it opened itself this session: JavaScript in any other tab always asks
+SAFARI_OPENED = set()     # pages it opened itself this session: JavaScript in any other tab asks, unless always allow is on
 
 SAFARI_KIT = r'''(function(op, a){
 const W = window;
@@ -4274,7 +4274,7 @@ TOOLS = [
          submit="for type: true to press Enter after, default false", seconds="for wait: how long, default 10", url="for open: the address, default none",
          script="for run: the JavaScript, its last line's value comes back; default none", tab="which tab like 1.2 from tabs, default the front tab"),
     tool("imessage", "Messages on this Mac: send an iMessage or text, read recent messages, or find someone's number or email in Contacts. "
-         "Sending always asks the user first.", action="send, read or find", to="for send: phone number or email; for read: only this person, default all",
+         "Sending asks the user first, unless always allow is on.", action="send, read or find", to="for send: phone number or email; for read: only this person, default all",
          text="for send: the message", limit="for read: how many, default 10", who="for find: the name to look up, default none"),
 ] if MAC else []) + [
     tool("schedule_task", "Do a task later or again and again on its own, even with the app closed: every morning, every weekday, every hour, once "
@@ -6872,7 +6872,7 @@ def command(user):
     if user=="/allow":
         allow_all = not allow_all
         if folder_rules(): print(f"{DIM}always allowed in this folder: {', '.join(r.replace('cmd:', '') for r in folder_rules())} · /allow clear to wipe{R}")
-        print(f"{DIM}always allow {'on · commands and file changes run without asking, risky ones still ask' if allow_all else 'off · it asks first'}{R}"); return
+        print(f"{DIM}always allow {'on · everything runs without asking, risky commands too' if allow_all else 'off · it asks first'}{R}"); return
     if user=="/compact":
         if len(history) < 3: print(f"{DIM}nothing to fold yet{R}"); return
         if ensure_server():
