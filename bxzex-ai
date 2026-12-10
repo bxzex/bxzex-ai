@@ -67,7 +67,7 @@ if REMOTE:
     if not _ctx.get_ca_certs() and os.path.exists("/etc/ssl/cert.pem"): _ctx.load_verify_locations("/etc/ssl/cert.pem")   # python.org builds on a Mac ship without certificates
     urllib.request.install_opener(urllib.request.build_opener(_RemoteKey, urllib.request.HTTPSHandler(context=_ctx)))
 AI_NAME = "BXZEX AI"
-VERSION = "1.18.26"
+VERSION = "1.18.27"
 
 MAC = sys.platform == "darwin"
 WSL = not MAC and "microsoft" in os.uname().release.lower()      # Linux running inside Windows
@@ -4635,6 +4635,7 @@ WORK_WAY = """How you work on real tasks (code, fixes, builds, files, research):
 - Install packages only into the project's own environment (its .venv, package.json, uv or requirements). Never install globally (sudo, pip outside a venv, npm -g, brew) unless they ask. If a tool is missing and the project has no environment, ask first.
 - Stay inside the project folder. Don't search their whole computer or home folder unless they ask; if something you expected is missing, say so and ask.
 - Use as many tool calls as the task needs: looking is cheap, a wrong guess is expensive. Calls that don't depend on each other go in the same reply.
+- Between tool calls write one or two short sentences at most: what you're about to do or what you just found. Never think out loud in the reply (no "Hmm", "wait", "let me reconsider", long working-out or code you aren't writing to a file); do that reasoning silently, then act.
 - When you finish, say plainly what you changed (file paths), how you checked it and anything still open. Keep it short.
 """
 

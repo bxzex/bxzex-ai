@@ -1,3 +1,4 @@
+1.18.27: while it works it says what it's doing in a line or two instead of thinking out loud in the chat; the working-out stays behind the loader
 1.18.26: what you send has a grey bar behind it so it stands out from the replies, and in auto it keeps thinking through a whole task, so short follow-ups like "now?" don't get it thinking out loud in the answer
 1.18.25: when it starts going in circles (the same words and nearly the same command again and again) it's told to step back and try something different, and stops if it still repeats
 1.18.24: /model picks which model your cloud card runs, the new 35B or the 27B from before, and your chat stays where it was
