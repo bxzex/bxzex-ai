@@ -1,3 +1,4 @@
+1.18.25: when it starts going in circles (the same words and nearly the same command again and again) it's told to step back and try something different, and stops if it still repeats
 1.18.24: /model picks which model your cloud card runs, the new 35B or the 27B from before, and your chat stays where it was
 1.18.23: the cloud GPU runs a newer, faster model: it passed more coding tests in our side-by-side, finishes long coding turns in about a third of the time, and stays just as uncensored. Run /cloud again on your own Modal account to get it (about 53GB, 36GB on the L40S, only the first time)
 1.18.22: always allow means always: with it on, nothing stops for a yes or no any more, and every question has an "always, this chat" button

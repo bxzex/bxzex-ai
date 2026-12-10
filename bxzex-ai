@@ -67,7 +67,7 @@ if REMOTE:
     if not _ctx.get_ca_certs() and os.path.exists("/etc/ssl/cert.pem"): _ctx.load_verify_locations("/etc/ssl/cert.pem")   # python.org builds on a Mac ship without certificates
     urllib.request.install_opener(urllib.request.build_opener(_RemoteKey, urllib.request.HTTPSHandler(context=_ctx)))
 AI_NAME = "BXZEX AI"
-VERSION = "1.18.24"
+VERSION = "1.18.25"
 
 MAC = sys.platform == "darwin"
 WSL = not MAC and "microsoft" in os.uname().release.lower()      # Linux running inside Windows
@@ -287,7 +287,7 @@ def wants_thinking(history):
 
 def sampling(think):
     """The settings the model's makers give for each way of answering: a little looser while thinking, tighter when answering straight away."""
-    return {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0} if think else {"temperature": 0.6, "top_p": 0.8, "top_k": 20, "min_p": 0.0}
+    return {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0} if think else {"temperature": 0.6, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.0}
 history = []
 
 LOGO = [   # "bxzex" in the TheDraw font Bio Hazard: (characters, one hex color attribute pair per cell)
@@ -5461,7 +5461,7 @@ def run_turn(history):
     try:
         global turn_tok, turn_think, turn_think_on
         turn_think_on = wants_thinking(history)
-        turn_tok = 0; turn_think = 0.0; began = time.time(); retried = made_room = False; recent = []
+        turn_tok = 0; turn_think = 0.0; began = time.time(); retried = made_room = False; recent = []; said_before = []; nudged = 0
         web_changed = []; proved = True; pushed = 0     # pages or games changed this turn, and whether test_page checked them after
         label = "Reading"
         for _ in range(MAX_STEPS):
@@ -5506,6 +5506,17 @@ def run_turn(history):
                         history.append({"role": "tool", "tool_call_id": call["id"], "content": REPEAT})
                         print(f"  {DIM}└ skipped: the same call a third time{R}"); continue
                     history.append({"role": "tool", "tool_call_id": call["id"], "content": run_tool(call) if whole(call) else CUT_OFF})
+                # going in circles: nearly the same words before each step, with commands that differ a little so circling() misses it
+                gist = " ".join((text or "").split())[:500]
+                if len(gist) > 80 and any(difflib.SequenceMatcher(None, gist, g).ratio() > 0.8 for g in said_before[-4:]):
+                    nudged += 1
+                    if nudged > 2:
+                        print(f"\n{DIM}stopped: it kept repeating the same step · type continue to let it try again, or tell it what to do differently{R}"); return
+                    print(f"  {DIM}└ it was repeating itself, told it to step back{R}")
+                    history.append({"role": "user", "content": "(You're going in circles: you've said nearly the same thing again and the commands "
+                        "aren't changing the outcome. Stop repeating. Read the actual outputs above, say in one line what they show, then try a "
+                        "genuinely different approach, or stop and tell me what's blocking you.)"})
+                said_before.append(gist)
                 if PENDING_SHOTS:                          # screenshots from test_page, for it to look at
                     parts = [{"type": "text", "text": "(Screenshots from test_page: " + ", ".join(d for d, _ in PENDING_SHOTS) + ", in that order.)"}]
                     for _, shot in PENDING_SHOTS:
