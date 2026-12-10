@@ -67,7 +67,7 @@ if REMOTE:
     if not _ctx.get_ca_certs() and os.path.exists("/etc/ssl/cert.pem"): _ctx.load_verify_locations("/etc/ssl/cert.pem")   # python.org builds on a Mac ship without certificates
     urllib.request.install_opener(urllib.request.build_opener(_RemoteKey, urllib.request.HTTPSHandler(context=_ctx)))
 AI_NAME = "BXZEX AI"
-VERSION = "1.18.23"
+VERSION = "1.18.24"
 
 MAC = sys.platform == "darwin"
 WSL = not MAC and "microsoft" in os.uname().release.lower()      # Linux running inside Windows
@@ -3036,7 +3036,7 @@ def setup_cloud(arg=""):
         print(f"  {DIM}Modal didn't put it online: {out.strip()[-300:]}{R}"); return False
     url = url.group(0)
     save_config(remote=url, remote_key=key, cloud={"card": card, "workspace": workspace, "profile": pick["name"]},
-                cost={"app": CLOUD_APP, "profile": pick["name"]})
+                cost={"app": CLOUD_APP, "profile": pick["name"]}, models={} if big else {"35B": url}, model_pick="" if big else "35B")
     try: os.chmod(CONFIG, 0o600)
     except OSError: pass
     print(f"  {GOLD}✓{R} online")
@@ -3046,6 +3046,70 @@ def setup_cloud(arg=""):
         print(f"{GOLD}●{R} {BOLD}Your cloud card is ready{R} {DIM}· {card} in Modal account {workspace} · /cost shows what it costs · /cloud off runs it here again{R}")
     else:
         print(f"{GOLD}●{R} {BOLD}Your cloud card is set up{R} {DIM}· it didn't answer yet, your first message wakes it. If it keeps failing, run /cloud again{R}")
+    return True
+
+# ---- /model: which model the cloud card runs ----
+CLOUD_MODELS = [("35B", "newest · faster, best at code"), ("27B", "the previous model")]
+
+def cloud_app_for(pick):
+    return CLOUD_APP if pick == "35B" else f"{CLOUD_APP}-{pick.lower()}"
+
+def current_model(conf):
+    if conf.get("model_pick"): return conf["model_pick"]
+    try:        # set up before /model existed: ask the card which file it runs
+        got = json.loads(urllib.request.urlopen(urllib.request.Request(REMOTE + "/props"), timeout=120).read()).get("model_path") or ""
+    except Exception: return ""
+    return "35B" if "35B" in got else "27B"
+
+def set_model(arg=""):
+    """/model picks the cloud card's model. Each one is its own app in their Modal account, and each sleeps when idle,
+    so having both costs nothing extra. The first switch to one copies it over. Returns True when the app should restart."""
+    arg = arg.strip(); conf = load_config(); cloud = conf.get("cloud") or {}
+    if os.environ.get("BXZEX_REMOTE"):
+        print(f"{DIM}BXZEX_REMOTE is set where you launched it, so that decides. Launch without it to use /model{R}"); return False
+    if not REMOTE or not cloud.get("profile"):
+        print(f"{DIM}/model picks the model on your cloud card. Set the card up with /cloud first{R}"); return False
+    if cloud.get("card") == "H200":
+        print(f"{DIM}the H200 runs its own bigger model. /cloud again picks another card if you want to choose{R}"); return False
+    pick = next((n for n, _ in CLOUD_MODELS if n.lower() == arg.lower()), "")
+    if arg and not pick:
+        print(f"{DIM}/model picks the cloud card's model · /model 35B · /model 27B{R}"); return False
+    sys.stdout.write("\033[?25l"); wait = Waiting("Asking the card which model it runs")
+    try: now = current_model(conf)
+    finally: wait.stop(); sys.stdout.write("\033[?25h"); sys.stdout.flush()
+    models = dict(conf.get("models") or {})
+    if now and REMOTE not in models.values(): models[now] = REMOTE
+    if not pick:
+        print(f"  {DIM}Which model should the cloud card run? Your chat stays.{R}")
+        at = menu([(n, d + (" · in use now" if n == now else "")) for n, d in CLOUD_MODELS],
+                  next((i for i, (n, _) in enumerate(CLOUD_MODELS) if n == now), 0))
+        if at is None: print(f"  {DIM}cancelled{R}"); return False
+        pick = CLOUD_MODELS[at][0]
+    if pick == now:
+        save_config(models=models, model_pick=now); print(f"{DIM}the card already runs the {pick} model{R}"); return False
+    url = models.get(pick)
+    if not url:
+        modal = modal_bin()
+        if not modal: print(f"{DIM}Modal's command line tool is missing. Run /cloud again to set it up{R}"); return False
+        try: script = fetch("cloud.py")
+        except Exception: script = ""
+        if "modal.App(" not in script or not re.search(r'^PICK = ', script, re.M):
+            print(f"  {DIM}couldn't download the cloud setup, try /model again in a few minutes{R}"); return False
+        script = re.sub(r'^GPU = "[^"]*"', f'GPU = "{cloud.get("card") or "H100"}"', script, count=1, flags=re.M)
+        script = re.sub(r'^PICK = "[^"]*"', f'PICK = "{pick}"', script, count=1, flags=re.M)
+        folder = f"{APP_HOME}/cloud"; os.makedirs(folder, exist_ok=True); name = f"cloud-{pick.lower()}.py"
+        with open(f"{folder}/{name}", "w") as f: f.write(script)
+        env = dict(os.environ, MODAL_PROFILE=cloud["profile"], COLUMNS="300")
+        size = {"35B": "36GB" if cloud.get("card") == "L40S" else "53GB", "27B": "30GB"}[pick]
+        worked, out = quietly(f"Copying the {pick} model into your Modal account · about {size}, only the first time",
+                              [modal, "run", f"{name}::fetch"], 3600, env, folder)
+        if not worked: print(f"  {DIM}the model didn't copy: {out.strip()[-300:]}{R}"); return False
+        print(f"  {GOLD}✓{R} {pick} model in your Modal account")
+        worked, out = quietly("Putting it online", [modal, "deploy", name], 900, env, folder)
+        found = re.search(r"https://[\w.-]+\.modal\.run", out)
+        if not (worked and found): print(f"  {DIM}Modal didn't put it online: {out.strip()[-300:]}{R}"); return False
+        url = models[pick] = found.group(0)
+    save_config(remote=url, models=models, model_pick=pick, cost={"app": cloud_app_for(pick), "profile": cloud["profile"]})
     return True
 
 # ---- /export: the chat as a document ----
@@ -5962,7 +6026,7 @@ COMMANDS = [("/v", "speak instead of typing"), ("/color", "pick a color theme"),
             ("/warm", "keep the cloud card awake during your hours · /warm 9-18"),
             ("/away", "pause cloud work after N min with nobody at the keyboard · /away 15, /away off"),
             ("/phone", "use it from your phone through Telegram"), ("/imessage", "use it from your phone by texting yourself"), ("/remote", "control it from a web page of your own"),
-            ("/password", "a password your phone has to send before it can use it"), ("/cloud", "run the model on a graphics card in your own Modal account"), ("/cost", "what the cloud card has cost"), ("/doctor", "check the model, key, updates and errors"), ("/export", "save this chat as a document"),
+            ("/password", "a password your phone has to send before it can use it"), ("/cloud", "run the model on a graphics card in your own Modal account"), ("/model", "pick the cloud card's model: 35B, newest, or 27B, the previous one"), ("/cost", "what the cloud card has cost"), ("/doctor", "check the model, key, updates and errors"), ("/export", "save this chat as a document"),
             ("/undo", "put back every file its last reply changed"), ("/compact", "fold the chat into a summary to make room"),
             ("/init", "it writes a BXZEX.md about this folder"), ("/allow", "always allow on or off"),
             ("!", "run a command yourself · !git status"), ("@", "attach a file · explain @main.py"),
@@ -6835,6 +6899,9 @@ def command(user):
     if user == "/doctor": doctor(); return
     if user.split()[0] == "/cloud":
         if setup_cloud(user[6:]): reload_app(note="Now running on " + ("your cloud card" if load_config().get("remote") else "this computer"))
+        return
+    if user.split()[0] == "/model":
+        if set_model(user[6:]): reload_app(note=f"Now on the {load_config().get('model_pick')} model · first reply wakes it, about 30 seconds")
         return
     if user.startswith("/export"): export_chat(user[7:]); return
     if user == "/notify":

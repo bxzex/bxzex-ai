@@ -15,15 +15,24 @@ BIG = GPU == "H200"       # the bigger, sharper model only fits on the H200's 14
 IDLE_SECONDS = 60         # the card switches off this long after the last request, and Modal stops billing
 CTX = 65536 if GPU in ("L40S", "H200") else 131072     # less memory to spare on these, so they hold a shorter chat
 
-app = modal.App("bxzex-ai-gpu")
+PICK = "35B"              # or 27B, the previous model: /model in the app sets this and runs each as its own app, both sleep when idle
+app = modal.App("bxzex-ai-gpu" if PICK == "35B" or BIG else "bxzex-ai-gpu-27b")
 models = modal.Volume.from_name("bxzex-gpu-models", create_if_missing=True)
 
+QUANT = ""
 if BIG:
     WEIGHTS = "mradermacher/Qwen3.8-Flash-Next-Uncensored-GGUF"
     MODEL = "Qwen3.8-Flash-Next-Uncensored.Q4_K_M.gguf"
     PARTS = [f"{MODEL}.part{i}of3" for i in (1, 2, 3)]      # it comes as three plain pieces of one file, joined after the download
     VISION = "Qwen3.8-Flash-Next-Uncensored.mmproj-f16.gguf"
     FAST_DRAFT = []                                         # this build has no draft layers to speed it up, and doesn't need them
+elif PICK == "27B":
+    # Huihui Qwen3.8 27B abliterated at Q8 (29GB): near full quality, and it keeps its draft layer
+    WEIGHTS = "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF"
+    MODEL = "Huihui-Qwen3.8-27B-abliterated-Q8_0.gguf"
+    PARTS = []
+    VISION = "mmproj-model-bf16.gguf"
+    FAST_DRAFT = ["--spec-type", "draft-mtp", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0.4"]   # writes a few words per step
 else:
     # Huihui Qwen4 35B-A3B abliterated, unsloth quants in two split files: Q6 (52GB) near full quality,
     # Q4 (36GB) on the L40S so it fits its 48GB with room for the chat
@@ -33,19 +42,19 @@ else:
     PARTS = []
     VISION = "qwen4-mmproj-BF16.gguf"
     FAST_DRAFT = []                                         # only 3B of it works per word, so it's fast without draft layers
-SPLITS = [MODEL] if BIG else [MODEL, MODEL.replace("00001-of", "00002-of")]
+SPLITS = [MODEL, MODEL.replace("00001-of", "00002-of")] if QUANT else [MODEL]
 
-# Qwen4 needs a recent engine build (pinned by digest)
-image = modal.Image.from_registry("ghcr.io/ggml-org/llama.cpp@sha256:9dcc280118c4cf888cf9cdcf9c6ddfbcab19ef53593d5da451ee5f83c3b2437a", add_python="3.12").entrypoint([])
-
+# the 35B needs a recent engine build (pinned by digest); the others stay on the older one, which reads prompts faster on these cards
+image = modal.Image.from_registry("ghcr.io/ggml-org/llama.cpp@sha256:9dcc280118c4cf888cf9cdcf9c6ddfbcab19ef53593d5da451ee5f83c3b2437a" if QUANT
+                                  else "ghcr.io/ggml-org/llama.cpp:server-cuda-b11382", add_python="3.12").entrypoint([])
 
 @app.function(image=modal.Image.debian_slim().pip_install("huggingface_hub[hf_transfer]").env({"HF_HUB_ENABLE_HF_TRANSFER": "1"}),
               volumes={"/models": models}, timeout=4 * 3600, cpu=8)
 def fetch():
     import shutil
     from huggingface_hub import hf_hub_download
-    where = {VISION: "Qwen3.8-Flash-Next-Uncensored.mmproj-f16.gguf"} if BIG else \
-            {**{s: f"unsloth/{QUANT}/{s}" for s in SPLITS}, VISION: "unsloth/mmproj-BF16.gguf"}
+    where = {**{s: f"unsloth/{QUANT}/{s}" for s in SPLITS}, VISION: "unsloth/mmproj-BF16.gguf"} if QUANT else \
+            {VISION: VISION} if PARTS else {MODEL: MODEL, VISION: VISION}
     for name, remote in where.items():
         if os.path.exists(f"/models/{name}"): print("already there:", name); continue
         shutil.move(hf_hub_download(WEIGHTS, remote, local_dir="/tmp/dl"), f"/models/{name}"); print("got", name)

@@ -102,6 +102,7 @@ Modal bills your account by the second while the card is awake. It goes to sleep
 - `/cloud` shows which card you're on.
 - `/cloud off` runs it on your computer again, and `/cloud on` goes back to the card.
 - `/cloud again` sets it up from the start, for example to switch cards.
+- `/model` picks the card's model: the 35B (newest, faster, best at code) or the 27B (the one before it). Each sleeps when idle, so keeping both costs nothing extra. The first switch to one copies it into your account.
 - `/cloud login` uses a different Modal account.
 
 If you'd rather do it by hand, [cloud.py](cloud.py) is the whole setup in one file, with the steps at the top.
