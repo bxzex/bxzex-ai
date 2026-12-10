@@ -4,7 +4,7 @@
 #
 # /cloud in bxzex-ai does all of this for you. By hand it is:
 #   modal secret create bxzex-gpu ENGINE_KEY=<any long random text>
-#   modal run cloud.py::fetch      copies the model into your Modal account, once (about 30GB, or 120GB for the bigger one on the H200)
+#   modal run cloud.py::fetch      copies the model into your Modal account, once (about 53GB, 36GB on the L40S, or 120GB for the bigger one on the H200)
 #   modal deploy cloud.py          puts it online and prints its address
 # then "remote" (that address) and "remote_key" (the same random text) in ~/.bxzex-ai/config.json.
 import os, subprocess
@@ -25,24 +25,30 @@ if BIG:
     VISION = "Qwen3.8-Flash-Next-Uncensored.mmproj-f16.gguf"
     FAST_DRAFT = []                                         # this build has no draft layers to speed it up, and doesn't need them
 else:
-    # Huihui Qwen3.8 27B abliterated at Q8 (29GB): near full quality, and it keeps its draft layer
-    WEIGHTS = "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF"
-    MODEL = "Huihui-Qwen3.8-27B-abliterated-Q8_0.gguf"
+    # Huihui Qwen4 35B-A3B abliterated, unsloth quants in two split files: Q6 (52GB) near full quality,
+    # Q4 (36GB) on the L40S so it fits its 48GB with room for the chat
+    WEIGHTS = "huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF"
+    QUANT = "UD-Q4_K_XL" if GPU == "L40S" else "UD-Q6_K_XL"
+    MODEL = f"Qwen4-35B-A3B-{QUANT}-00001-of-00002.gguf"
     PARTS = []
-    VISION = "mmproj-model-bf16.gguf"
-    FAST_DRAFT = ["--spec-type", "draft-mtp", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0.4"]   # writes a few words per step
+    VISION = "qwen4-mmproj-BF16.gguf"
+    FAST_DRAFT = []                                         # only 3B of it works per word, so it's fast without draft layers
+SPLITS = [MODEL] if BIG else [MODEL, MODEL.replace("00001-of", "00002-of")]
 
-# pinned: newer engine builds read prompts far slower on these cards
-image = modal.Image.from_registry("ghcr.io/ggml-org/llama.cpp:server-cuda-b11382", add_python="3.12").entrypoint([])
+# Qwen4 needs a recent engine build (pinned by digest)
+image = modal.Image.from_registry("ghcr.io/ggml-org/llama.cpp@sha256:9dcc280118c4cf888cf9cdcf9c6ddfbcab19ef53593d5da451ee5f83c3b2437a", add_python="3.12").entrypoint([])
 
 
 @app.function(image=modal.Image.debian_slim().pip_install("huggingface_hub[hf_transfer]").env({"HF_HUB_ENABLE_HF_TRANSFER": "1"}),
               volumes={"/models": models}, timeout=4 * 3600, cpu=8)
 def fetch():
+    import shutil
     from huggingface_hub import hf_hub_download
-    for name in (VISION,) if PARTS else (MODEL, VISION):
+    where = {VISION: "Qwen3.8-Flash-Next-Uncensored.mmproj-f16.gguf"} if BIG else \
+            {**{s: f"unsloth/{QUANT}/{s}" for s in SPLITS}, VISION: "unsloth/mmproj-BF16.gguf"}
+    for name, remote in where.items():
         if os.path.exists(f"/models/{name}"): print("already there:", name); continue
-        print(hf_hub_download(WEIGHTS, name, local_dir="/models"))
+        shutil.move(hf_hub_download(WEIGHTS, remote, local_dir="/tmp/dl"), f"/models/{name}"); print("got", name)
     if PARTS and os.path.exists(f"/models/{MODEL}"): print("already there:", MODEL)
     elif PARTS:
         for name in PARTS: print(hf_hub_download(WEIGHTS, name, local_dir="/tmp/parts"))
@@ -84,7 +90,7 @@ def fast_copy(src, dst, chunk=256 << 20):
 def engine():
     # copy the model onto the card's own disk first: read straight off the network volume it runs at 1 tok/s
     import time; t0 = time.time()
-    for f in (MODEL, VISION): fast_copy(f"/models/{f}", f"/tmp/{f}")
+    for f in (*SPLITS, VISION): fast_copy(f"/models/{f}", f"/tmp/{f}")
     print(f"copied in {time.time() - t0:.0f}s")
     # the card builds its own code the first time it runs the model (60-90 s of paid, near-idle time on every wake);
     # keep what it built on the volume so later wakes reuse it
