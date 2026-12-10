@@ -67,7 +67,7 @@ if REMOTE:
     if not _ctx.get_ca_certs() and os.path.exists("/etc/ssl/cert.pem"): _ctx.load_verify_locations("/etc/ssl/cert.pem")   # python.org builds on a Mac ship without certificates
     urllib.request.install_opener(urllib.request.build_opener(_RemoteKey, urllib.request.HTTPSHandler(context=_ctx)))
 AI_NAME = "BXZEX AI"
-VERSION = "1.18.25"
+VERSION = "1.18.26"
 
 MAC = sys.platform == "darwin"
 WSL = not MAC and "microsoft" in os.uname().release.lower()      # Linux running inside Windows
@@ -282,6 +282,7 @@ def wants_thinking(history):
     c = asked.get("content") or ""
     text = c if isinstance(c, str) else " ".join(p.get("text", "") for p in c if p.get("type") == "text")
     if not isinstance(c, str) or len(text) > 220 or "```" in text or re.search(r"(^|\s)[@~/][\w./-]{2,}", text): return True
+    if any(m.get("tool_calls") for m in history[-12:]): return True     # mid-task ("now?", "keep going"): still work
     if CHAT_WRITING.search(text) and not re.search(r"\b(code|script|file|bug|fix|app|site|function|test)\b", text, re.I): return False   # creative writing: answer straight away
     return bool(HARD.search(text))
 
@@ -6583,8 +6584,13 @@ def said(text, tag=""):
     """What they sent, as it stays in the chat: wrapped at whole words to the window, lined up after the ❯."""
     rows, _ = box_rows(text, max(10, W() - 3 - (len(tag) + 1 if tag else 0)))
     lead = f"{GOLD}❯{R} " + (f"{DIM}{tag}{R} " if tag else "")
-    return "\n".join((lead if i == 0 else " " * (2 + (len(tag) + 1 if tag else 0))) + BOLD * (not tag) + show_chips(r, BOLD * (not tag)) + R
-                     for i, r in enumerate(rows))
+    out = []
+    for i, r in enumerate(rows):       # a grey bar behind each line, so what they sent stands out from the replies
+        line = (lead if i == 0 else " " * (2 + (len(tag) + 1 if tag else 0))) + BOLD * (not tag) + show_chips(r, BOLD * (not tag))
+        pad = max(0, W() - 1 - len(re.sub(r"\x1b\[[0-9;]*m", "", line)))
+        out.append(SENT_BG + line.replace(R, R + SENT_BG) + " " * pad + R)
+    return "\n".join(out)
+SENT_BG = "\033[48;5;237m"
 
 def toggle_plan(quiet=False, busy=False):
     global PLAN

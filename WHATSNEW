@@ -1,3 +1,4 @@
+1.18.26: what you send has a grey bar behind it so it stands out from the replies, and in auto it keeps thinking through a whole task, so short follow-ups like "now?" don't get it thinking out loud in the answer
 1.18.25: when it starts going in circles (the same words and nearly the same command again and again) it's told to step back and try something different, and stops if it still repeats
 1.18.24: /model picks which model your cloud card runs, the new 35B or the 27B from before, and your chat stays where it was
 1.18.23: the cloud GPU runs a newer, faster model: it passed more coding tests in our side-by-side, finishes long coding turns in about a third of the time, and stays just as uncensored. Run /cloud again on your own Modal account to get it (about 53GB, 36GB on the L40S, only the first time)
